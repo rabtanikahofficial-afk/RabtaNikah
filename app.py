@@ -1,3 +1,611 @@
+import base64
+import os
+import re
+import urllib.parse
+
+import pandas as pd
+import streamlit as st
+from PIL import Image
+
+try:
+    import pytesseract
+    HAS_TESSERACT = True
+except Exception:
+    HAS_TESSERACT = False
+
+
+# =========================================================
+#  رابطہ نکاح — سمارٹ میچنگ پورٹل
+#  اصل معلومات، فیس، اکاؤنٹ، گوگل شیٹ اور میچنگ منطق برقرار
+# =========================================================
+
+st.set_page_config(
+    page_title="رابطہ نکاح | سمارٹ میچنگ پورٹل",
+    page_icon="💍",
+    layout="wide",
+    initial_sidebar_state="collapsed",
+)
+
+# بنیادی معلومات — تبدیل نہیں کی گئیں
+ADMIN_WHATSAPP = "923077764432"
+
+_EXPECTED_HOLDER = "Muhammad Kashif Saleem"
+_EXPECTED_ACCT = "03006578684"
+
+PACKAGES = {
+    "1 کارڈ پیکج — PKR 200": {"cards": 1, "fee": "PKR 200"},
+    "5 کارڈز پیکج — PKR 650": {"cards": 5, "fee": "PKR 650"},
+}
+
+SHEET_ID = "1v48ZeX_vWhSM0bfg9MF3Cm9YOcDfIgVF7mh9M4lMr1o"
+SHEET_GID = "1871470616"
+CSV_URL = (
+    f"https://docs.google.com/spreadsheets/d/{SHEET_ID}/gviz/tq?"
+    f"tqx=out:csv&gid={SHEET_GID}"
+)
+
+BG_FILE = "background.png"
+RAW_BG_URL = (
+    "https://raw.githubusercontent.com/rabtanikahofficial-afk/"
+    "Rab​​taNikah/main/background.png"
+).replace("\u200b", "")
+
+# گوگل شیٹ کے اصل کالم نام
+GENDER_COL = "رشتہ کس کے لیے درکار ہے؟"
+EDU_COL = "تعلیم اور پیشہ / کاروبار"
+AGE_CITY_COL = "عمر اور موجودہ شہر"
+CASTE_COL = "ذات / برادری اور مسلک"
+REQ_COL = "مطلوبہ رشتے کی شرائط"
+
+
+# =========================================================
+#  ڈیزائن — صرف ظاہری انداز بہتر کیا گیا ہے
+# =========================================================
+
+def get_bg_css(image_path: str, fallback_url: str) -> str:
+    if os.path.exists(image_path):
+        with open(image_path, "rb") as image_file:
+            b64_img = base64.b64encode(image_file.read()).decode("utf-8")
+        image_source = f'url("data:image/png;base64,{b64_img}")'
+    else:
+        image_source = f'url("{fallback_url}")'
+
+    return f"""
+    .stApp {{
+        background-image:
+            linear-gradient(rgba(255, 252, 245, .90), rgba(255, 252, 245, .92)),
+            {image_source};
+        background-size: cover;
+        background-position: center;
+        background-attachment: fixed;
+        color: #17211c;
+    }}
+    """
+
+
+st.markdown(
+    f"""
+    <style>
+    {get_bg_css(BG_FILE, RAW_BG_URL)}
+
+    :root {{
+        --emerald: #064e3b;
+        --green: #047857;
+        --gold: #d4af37;
+        --cream: #fffaf0;
+        --ink: #17211c;
+    }}
+
+    .block-container {{
+        max-width: 1080px;
+        padding-top: 1.4rem;
+        padding-bottom: 3rem;
+    }}
+
+    [data-testid="stHeader"], [data-testid="stToolbar"] {{
+        background: transparent;
+    }}
+
+    .hero-box {{
+        background: linear-gradient(135deg, #063f31 0%, #047857 100%);
+        padding: 30px 22px;
+        border: 2px solid var(--gold);
+        border-radius: 24px;
+        text-align: center;
+        color: white;
+        box-shadow: 0 14px 34px rgba(6, 78, 59, .18);
+        margin: 4px 0 24px 0;
+    }}
+    .hero-box h1 {{
+        color: #fff2c6 !important;
+        font-size: clamp(1.65rem, 4vw, 2.35rem);
+        font-weight: 800;
+        line-height: 1.5;
+        margin: 0 0 8px 0;
+    }}
+    .hero-box p {{
+        color: #ecfdf5 !important;
+        font-size: 1.02rem;
+        line-height: 1.9;
+        margin: 0;
+    }}
+
+    .section-heading {{
+        color: var(--emerald);
+        font-size: 1.35rem;
+        font-weight: 800;
+        text-align: right;
+        direction: rtl;
+        border-right: 5px solid var(--gold);
+        padding: 5px 12px 5px 0;
+        margin: 20px 0 16px 0;
+    }}
+
+    [data-testid="stForm"] {{
+        background: rgba(255, 255, 255, .94);
+        padding: 24px;
+        border-radius: 20px;
+        border: 1.5px solid var(--gold);
+        box-shadow: 0 10px 28px rgba(0, 0, 0, .07);
+    }}
+
+    [data-testid="stWidgetLabel"] p,
+    label, .stMarkdown p, .stMarkdown h3, .stMarkdown h4 {{
+        color: var(--ink) !important;
+    }}
+
+    input, textarea {{
+        background: #fff !important;
+        color: #17211c !important;
+        border-radius: 11px !important;
+    }}
+
+    input[type="text"], textarea {{
+        border: 1.5px solid #d6ded8 !important;
+    }}
+
+    input::placeholder {{
+        color: #7b8580 !important;
+        opacity: 1;
+    }}
+
+    [data-baseweb="select"] > div {{
+        background: #fff !important;
+        border-radius: 11px !important;
+        border-color: #d6ded8 !important;
+    }}
+
+    [data-testid="stRadio"] {{
+        background: rgba(6, 78, 59, .045);
+        border: 1px solid rgba(6, 78, 59, .13);
+        border-radius: 14px;
+        padding: 12px 16px;
+    }}
+
+    .pay-card {{
+        background: rgba(255, 255, 255, .96);
+        border: 1.5px solid var(--gold);
+        border-radius: 20px;
+        padding: 22px 24px;
+        margin: 14px 0 20px 0;
+        direction: rtl;
+        text-align: right;
+        box-shadow: 0 9px 24px rgba(0, 0, 0, .06);
+        line-height: 1.95;
+    }}
+    .pay-card h4 {{
+        color: var(--emerald) !important;
+        font-size: 1.25rem;
+        margin: 0 0 12px 0;
+    }}
+    .pay-card p {{
+        margin: 7px 0;
+        font-size: 1rem;
+    }}
+
+    .profile-card {{
+        background: rgba(255, 255, 255, .97);
+        border: 1px solid #e3e9e4;
+        border-right: 6px solid var(--green);
+        border-radius: 18px;
+        padding: 20px 22px;
+        margin: 14px 0;
+        direction: rtl;
+        text-align: right;
+        box-shadow: 0 8px 22px rgba(0, 0, 0, .065);
+        line-height: 1.9;
+    }}
+    .code-badge {{
+        display: inline-block;
+        background: #fff5d8;
+        color: #805b0b;
+        border: 1px solid var(--gold);
+        padding: 5px 14px;
+        border-radius: 999px;
+        font-weight: 800;
+        margin-bottom: 12px;
+    }}
+    .info-line {{
+        font-size: 1rem;
+        color: #25332b;
+        margin: 6px 0;
+        overflow-wrap: anywhere;
+    }}
+    .wa-btn {{
+        display: block;
+        width: 100%;
+        box-sizing: border-box;
+        text-align: center;
+        background: linear-gradient(90deg, #15803d, #16a34a);
+        color: #fff !important;
+        text-decoration: none !important;
+        font-weight: 800;
+        font-size: 1rem;
+        padding: 13px 16px;
+        border-radius: 12px;
+        margin-top: 15px;
+        border: 1px solid #0f7134;
+    }}
+
+    div.stButton > button,
+    div[data-testid="stFormSubmitButton"] > button,
+    [data-testid="stLinkButton"] a {{
+        border-radius: 12px !important;
+        font-weight: 750 !important;
+        min-height: 46px;
+    }}
+
+    div.stButton > button[kind="primary"],
+    div[data-testid="stFormSubmitButton"] > button {{
+        background: linear-gradient(90deg, #064e3b, #047857) !important;
+        color: #fff !important;
+        border: 1px solid var(--gold) !important;
+        box-shadow: 0 6px 16px rgba(6, 78, 59, .16) !important;
+    }}
+
+    div.stButton > button[kind="primary"]:hover,
+    div[data-testid="stFormSubmitButton"] > button:hover {{
+        border-color: #b99327 !important;
+        filter: brightness(1.04);
+    }}
+
+    [data-testid="stLinkButton"] a {{
+        background: #e9f7ef;
+        color: #075b3e !important;
+        border: 1px solid #a8d5b9;
+    }}
+
+    [data-testid="stAlert"] {{
+        border-radius: 13px;
+    }}
+
+    @media (max-width: 640px) {{
+        .block-container {{
+            padding: 1rem .8rem 2rem .8rem;
+        }}
+        .hero-box {{
+            padding: 23px 14px;
+            border-radius: 18px;
+        }}
+        [data-testid="stForm"] {{
+            padding: 16px 13px;
+        }}
+        .pay-card, .profile-card {{
+            padding: 17px 14px;
+        }}
+    }}
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
+
+# مرکزی ہیڈر
+st.markdown(
+    """
+    <div class="hero-box">
+        <h1>💍 رابطہ نکاح — سمارٹ میچنگ پورٹل</h1>
+        <p>مکمل وقار، رازداری اور تصدیق شدہ ادائیگی کے ساتھ باوقار رشتوں کی تلاش</p>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
+
+
+# =========================================================
+#  مددگار فنکشنز — اصل تصدیق اور میچنگ منطق برقرار
+# =========================================================
+
+def verify_payment_screenshot(uploaded_file) -> tuple[bool, str]:
+    """اپ لوڈ شدہ اسکرین شاٹ کا موجودہ OCR طریقے سے جائزہ لیتا ہے۔"""
+    try:
+        img = Image.open(uploaded_file).convert("RGB")
+    except Exception:
+        return False, "تصویر کھولی نہیں جا سکی۔ براہِ کرم واضح پیمنٹ اسکرین شاٹ اپ لوڈ کریں۔"
+
+    if not HAS_TESSERACT:
+        return False, "اسکرین شاٹ کی تصدیق کا نظام دستیاب نہیں ہے۔ براہِ کرم واٹس ایپ پر اسکرین شاٹ بھیجیں۔"
+
+    try:
+        extracted_text = pytesseract.image_to_string(img)
+    except Exception:
+        return False, "اسکرین شاٹ کا متن نہیں پڑھا جا سکا۔ براہِ کرم واضح پیمنٹ اسکرین شاٹ اپ لوڈ کریں۔"
+
+    normalized = re.sub(r"\s+", " ", (extracted_text or "").lower()).strip()
+    if not normalized:
+        return False, "یہ درست پیمنٹ اسکرین شاٹ نہیں لگ رہا۔ براہِ کرم ادائیگی کی واضح رسید اپ لوڈ کریں۔"
+
+    parts = [part.strip().lower() for part in _EXPECTED_HOLDER.split() if part.strip()]
+    matched_parts = sum(1 for part in parts if part in normalized)
+    digits_only = re.sub(r"\D", "", normalized)
+    has_acct = _EXPECTED_ACCT in digits_only
+
+    if matched_parts >= 2 or (matched_parts >= 1 and has_acct):
+        return True, "پیمنٹ اسکرین شاٹ کی تصدیق ہو گئی ہے۔ اب نیچے نیلے بٹن سے ایپ میں داخل ہوں۔"
+
+    return False, "یہ پیمنٹ اسکرین شاٹ درست نہیں لگ رہا۔ براہِ کرم متعلقہ ادائیگی کی رسید اپ لوڈ کریں۔"
+
+
+@st.cache_data(ttl=60)
+def load_profiles(url: str) -> pd.DataFrame:
+    df = pd.read_csv(url)
+    df.columns = [str(column).strip() for column in df.columns]
+
+    if "Code" not in df.columns:
+        return pd.DataFrame()
+
+    df["Code"] = df["Code"].astype(str).str.strip()
+    df = df[
+        df["Code"].notna()
+        & (df["Code"] != "")
+        & (df["Code"].str.lower() != "nan")
+    ]
+    return df
+
+
+def calculate_match_score(row, criteria) -> int:
+    score = 0
+    city_txt = str(row.get(AGE_CITY_COL, "")).lower()
+    caste_txt = str(row.get(CASTE_COL, "")).lower()
+    edu_txt = str(row.get(EDU_COL, "")).lower()
+    req_txt = str(row.get(REQ_COL, "")).lower()
+    combined = f"{city_txt} {caste_txt} {edu_txt} {req_txt}"
+
+    if criteria["pref_city"] and criteria["pref_city"] in city_txt:
+        score += 3
+    if criteria["pref_caste"] and criteria["pref_caste"] in caste_txt:
+        score += 3
+    if criteria["pref_edu_age"]:
+        for token in criteria["pref_edu_age"].replace(",", " ").split():
+            if token in combined:
+                score += 2
+    return score
+
+
+def make_whatsapp_url(message: str) -> str:
+    return (
+        f"https://wa.me/{ADMIN_WHATSAPP}"
+        f"?text={urllib.parse.quote(message)}"
+    )
+
+
+# =========================================================
+#  گوگل شیٹ سے پروفائلز لوڈ کرنا
+# =========================================================
+
+try:
+    data = load_profiles(CSV_URL)
+except Exception:
+    st.error("گوگل شیٹ سے ڈیٹا لوڈ نہیں ہو سکا۔ شیٹ کی شیئر سیٹنگ چیک کریں۔")
+    st.stop()
+
+if data.empty:
+    st.warning("ابھی تک کسی پروفائل کو Code تفویض نہیں کیا گیا۔")
+    st.stop()
+
+
+# سیشن کی ابتدائی حالت
+if "step" not in st.session_state:
+    st.session_state.step = "form"
+
+
+# =========================================================
+#  قدم 1 — صارف کی معلومات اور مطلوبہ رشتے
+# =========================================================
+
+if st.session_state.step == "form":
+    st.markdown(
+        '<div class="section-heading">📝 قدم 1: اپنی معلومات اور مطلوبہ رشتے کی تفصیل درج کریں</div>',
+        unsafe_allow_html=True,
+    )
+
+    with st.form("matching_form"):
+        u1, u2 = st.columns(2)
+
+        with u1:
+            user_name = st.text_input(
+                "آپ کا پورا نام *",
+                placeholder="مثلاً: محمد کاشف",
+            )
+
+        with u2:
+            user_whatsapp = st.text_input(
+                "آپ کا واٹس ایپ نمبر *",
+                placeholder="مثلاً: 03001234567",
+            )
+
+        target_choice = st.radio(
+            "آپ کو کن کے رشتے دیکھنے ہیں؟ *",
+            [
+                "لڑکیوں کے رشتے دیکھنے ہیں (صرف لڑکیوں کے کارڈز)",
+                "لڑکوں کے رشتے دیکھنے ہیں (صرف لڑکوں کے کارڈز)",
+            ],
+            horizontal=False,
+        )
+
+        c1, c2 = st.columns(2)
+
+        with c1:
+            pref_city = st.text_input(
+                "مطلوبہ شہر (اختیاری)",
+                placeholder="مثلاً: Faisalabad, Lahore, Multan",
+            )
+
+        with c2:
+            pref_caste = st.text_input(
+                "مطلوبہ ذات / برادری / مسلک (اختیاری)",
+                placeholder="مثلاً: Gujjar, Arain, Rajput, Sunni",
+            )
+
+        pref_edu_age = st.text_input(
+            "تعلیم، پیشہ یا عمر کی کوئی خاص شرط (اختیاری)",
+            placeholder="مثلاً: Doctor, Job, 25, 30",
+        )
+
+        selected_pkg = st.radio(
+            "پیکج منتخب کریں (آپ کو کتنے کارڈز دیکھنے ہیں؟)",
+            list(PACKAGES.keys()),
+            horizontal=True,
+        )
+
+        form_submit = st.form_submit_button(
+            "➡️ آگے بڑھیں: فیس اور پیمنٹ اسکرین شاٹ",
+            use_container_width=True,
+        )
+
+    if form_submit:
+        if not user_name.strip() or not user_whatsapp.strip():
+            st.error("براہِ کرم اپنا نام اور واٹس ایپ نمبر لازمی درج کریں۔")
+        else:
+            pkg_info = PACKAGES[selected_pkg]
+            want_female = "لڑکیوں" in target_choice
+
+            st.session_state.criteria = {
+                "user_name": user_name.strip(),
+                "user_whatsapp": user_whatsapp.strip(),
+                "target_choice": target_choice,
+                "target_gender": "Female" if want_female else "Male",
+                "pref_city": pref_city.strip().lower(),
+                "pref_caste": pref_caste.strip().lower(),
+                "pref_edu_age": pref_edu_age.strip().lower(),
+                "package_label": selected_pkg,
+                "max_cards": pkg_info["cards"],
+                "fee_text": pkg_info["fee"],
+            }
+
+            st.session_state.step = "payment"
+            st.rerun()
+
+
+# =========================================================
+#  قدم 2 — فیس، واٹس ایپ مدد اور پیمنٹ اسکرین شاٹ
+# =========================================================
+
+elif st.session_state.step == "payment":
+    crit = st.session_state.criteria
+
+    st.markdown(
+        '<div class="section-heading">💳 قدم 2: سروس فیس ادا کریں اور پیمنٹ کا اسکرین شاٹ اپ لوڈ کریں</div>',
+        unsafe_allow_html=True,
+    )
+
+    st.markdown(
+        f"""
+        <div class="pay-card">
+            <h4>ادائیگی کی تفصیل</h4>
+            <p>• <strong>نام:</strong> {crit['user_name']} | <strong>واٹس ایپ:</strong> {crit['user_whatsapp']}</p>
+            <p>• <strong>مطلوبہ رشتے:</strong> {crit['target_choice']}</p>
+            <p>• <strong>منتخب پیکج:</strong> {crit['package_label']} ({crit['max_cards']} کارڈ)</p>
+            <p>• <strong>قابلِ ادائیگی فیس:</strong> <strong>{crit['fee_text']}</strong></p>
+            <p>• <strong>ادائیگی کا اکاؤنٹ:</strong> JazzCash — <strong>{_EXPECTED_ACCT}</strong></p>
+            <p>• <strong>طریقہ کار:</strong> فیس ادا کر کے ادائیگی کا اسکرین شاٹ نیچے اپ لوڈ کریں۔ تصدیق ہوتے ہی نیچے والا بٹن <strong>نیلا (Blue)</strong> ہو جائے گا۔</p>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    wa_help_msg = (
+        f"السلام علیکم! میرا نام {crit['user_name']} ہے اور واٹس ایپ نمبر {crit['user_whatsapp']} ہے۔ "
+        f"میں نے ({crit['target_choice']}) اور ({crit['package_label']}) کے لیے فیس کے حوالے سے رابطہ کیا ہے۔"
+    )
+    wa_help_url = make_whatsapp_url(wa_help_msg)
+
+    st.link_button(
+        "📲 فیس یا رہنمائی کے لیے واٹس ایپ پر رابطہ کریں",
+        wa_help_url,
+        use_container_width=True,
+    )
+
+    uploaded_screenshot = st.file_uploader(
+        "📸 پیمنٹ کا اسکرین شاٹ یہاں اپ لوڈ کریں",
+        type=["png", "jpg", "jpeg", "webp"],
+    )
+
+    if uploaded_screenshot is not None:
+        st.image(
+            uploaded_screenshot,
+            caption="اپ لوڈ شدہ پیمنٹ اسکرین شاٹ",
+            width=340,
+        )
+
+        is_valid, reason_msg = verify_payment_screenshot(uploaded_screenshot)
+
+        if is_valid:
+            st.session_state.screenshot_name = uploaded_screenshot.name
+            st.success(reason_msg)
+
+            if st.button(
+                "🔵 ایپ کے اندر داخل ہوں اور میچنگ کارڈز دیکھیں",
+                type="primary",
+                use_container_width=True,
+            ):
+                st.session_state.step = "inside"
+                st.rerun()
+        else:
+            st.error(reason_msg)
+            st.button(
+                "🔒 درست پیمنٹ اسکرین شاٹ درکار ہے",
+                disabled=True,
+                use_container_width=True,
+            )
+    else:
+        st.info(
+            "پہلے پیمنٹ کا اسکرین شاٹ اپ لوڈ کریں، اس کے بعد ایپ میں داخل ہونے کا بٹن فعال ہو جائے گا۔"
+        )
+        st.button(
+            "🔒 پہلے پیمنٹ اسکرین شاٹ اپ لوڈ کریں",
+            disabled=True,
+            use_container_width=True,
+        )
+
+    if st.button(
+        "⬅️ معلومات / شرائط میں واپس جائیں",
+        use_container_width=True,
+    ):
+        st.session_state.step = "form"
+        st.rerun()
+
+
+# =========================================================
+#  قدم 3 — منتخب صنف کے مطابق میچنگ کارڈز
+# =========================================================
+
+elif st.session_state.step == "inside":
+    crit = st.session_state.criteria
+    pool = data.copy()
+
+    if GENDER_COL in pool.columns:
+        if crit["target_gender"] == "Female":
+            pool = pool[
+                pool[GENDER_COL].astype(str).str.contains(
+                    "Female|لڑکی",
+                    case=False,
+                    na=False,
+                )
+            ]
+        else:
+            pool = pool[
+                pool[GENDER_COL].astype(str).str.contains(
                     r"\bMale\b|لڑکا",
                     case=False,
                     na=False,
@@ -107,3 +715,4 @@ st.markdown(
     """,
     unsafe_allow_html=True,
 )
+  
