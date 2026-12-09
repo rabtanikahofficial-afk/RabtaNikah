@@ -46,19 +46,19 @@ def get_bg_css(image_path: str) -> str:
         return f"""
         .stApp {{
             background-image:
-                linear-gradient(rgba(252, 248, 240, 0.78), rgba(244, 249, 246, 0.82)),
+                linear-gradient(rgba(255, 252, 245, 0.45), rgba(248, 252, 249, 0.50)),
                 url("data:image/png;base64,{b64_img}");
             background-size: cover;
             background-position: center;
             background-repeat: no-repeat;
             background-attachment: fixed;
-            color: #1f2937;
+            color: #111827;
         }}
         """
     return """
     .stApp {
         background: linear-gradient(135deg, #fdfbf7 0%, #f5ede0 50%, #ebf3ee 100%);
-        color: #1f2937;
+        color: #111827;
     }
     """
 
@@ -66,8 +66,40 @@ def get_bg_css(image_path: str) -> str:
 st.markdown(f"""
 <style>
     {get_bg_css(BG_FILE)}
+
+    [data-testid="stForm"] {{
+        background: rgba(255, 255, 255, 0.92);
+        padding: 24px;
+        border-radius: 18px;
+        border: 1.5px solid #d4af37;
+        box-shadow: 0 10px 26px rgba(0, 0, 0, 0.08);
+    }}
+
+    label, .stMarkdown p, .stMarkdown h3, .stMarkdown h4 {{
+        color: #111827 !important;
+    }}
+
+    input[type="text"], textarea {{
+        background-color: #ffffff !important;
+        color: #111827 !important;
+        border: 1.5px solid #cbd5e1 !important;
+        border-radius: 10px !important;
+    }}
+
+    input::placeholder {{
+        color: #6b7280 !important;
+        opacity: 1 !important;
+    }}
+
+    [data-baseweb="select"] > div {{
+        background-color: #ffffff !important;
+        color: #111827 !important;
+        border-color: #cbd5e1 !important;
+        border-radius: 10px !important;
+    }}
+
     .hero-box {{
-        background: linear-gradient(135deg, rgba(6, 78, 59, 0.95) 0%, rgba(4, 120, 87, 0.95) 100%);
+        background: linear-gradient(135deg, rgba(6, 78, 59, 0.96) 0%, rgba(4, 120, 87, 0.96) 100%);
         padding: 26px 20px;
         border-radius: 20px;
         text-align: center;
@@ -77,17 +109,17 @@ st.markdown(f"""
         margin-bottom: 22px;
     }}
     .hero-box h1 {{
-        color: #fef3c7;
+        color: #fef3c7 !important;
         font-size: 2.05rem;
         margin-bottom: 6px;
     }}
     .hero-box p {{
-        color: #ecfdf5;
+        color: #ecfdf5 !important;
         font-size: 1rem;
         margin: 0;
     }}
     .pay-card {{
-        background: rgba(255, 255, 255, 0.95);
+        background: rgba(255, 255, 255, 0.96);
         border: 2px solid #d4af37;
         border-radius: 18px;
         padding: 22px;
@@ -97,7 +129,7 @@ st.markdown(f"""
         box-shadow: 0 8px 22px rgba(0, 0, 0, 0.08);
     }}
     .profile-card {{
-        background: rgba(255, 255, 255, 0.96);
+        background: rgba(255, 255, 255, 0.97);
         border-radius: 18px;
         padding: 20px;
         margin-bottom: 16px;
