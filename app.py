@@ -11,7 +11,8 @@ st.set_page_config(
 # آپ کا واٹس ایپ نمبر (923077764432)
 ADMIN_WHATSAPP = "923077764432"
 
-SHEET_ID = "1v48ZEx_vWhSM0bfg9MF3Cm9YOcDfIgVF7mh9M4lMr1o"
+# درست Sheet ID (چھوٹے 'e' کے ساتھ)
+SHEET_ID = "1v48ZeX_vWhSM0bfg9MF3Cm9YOcDfIgVF7mh9M4lMr1o"
 SHEET_GID = "1871470616"
 CSV_URL = f"https://docs.google.com/spreadsheets/d/{SHEET_ID}/gviz/tq?tqx=out:csv&gid={SHEET_GID}"
 
