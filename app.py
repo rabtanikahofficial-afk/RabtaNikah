@@ -1,6 +1,14 @@
+import re
 import urllib.parse
 import pandas as pd
 import streamlit as st
+from PIL import Image
+
+try:
+    import pytesseract
+    HAS_TESSERACT = True
+except Exception:
+    HAS_TESSERACT = False
 
 st.set_page_config(
     page_title="رابطہ نکاح | سمارٹ میچنگ پورٹل",
@@ -26,44 +34,52 @@ SHEET_ID = "1v48ZeX_vWhSM0bfg9MF3Cm9YOcDfIgVF7mh9M4lMr1o"
 SHEET_GID = "1871470616"
 CSV_URL = f"https://docs.google.com/spreadsheets/d/{SHEET_ID}/gviz/tq?tqx=out:csv&gid={SHEET_GID}"
 
-st.markdown("""
+# خوبصورت بیک گراؤنڈ امیج / پیٹرن + گولڈن و ایمرلڈ ڈیزائن
+BG_IMAGE_URL = "https://images.unsplash.com/photo-1519741497674-611481863552?auto=format&fit=crop&w=1600&q=80"
+
+st.markdown(f"""
 <style>
-    .stApp {
-        background: linear-gradient(135deg, #fdfbf7 0%, #f3ece0 50%, #e9f2ee 100%);
+    .stApp {{
+        background-image:
+            linear-gradient(rgba(250, 245, 235, 0.88), rgba(240, 248, 244, 0.90)),
+            url("{BG_IMAGE_URL}");
+        background-size: cover;
+        background-position: center;
+        background-attachment: fixed;
         color: #1f2937;
-    }
-    .hero-box {
-        background: linear-gradient(135deg, #064e3b 0%, #047857 100%);
-        padding: 24px 18px;
+    }}
+    .hero-box {{
+        background: linear-gradient(135deg, rgba(6, 78, 59, 0.95) 0%, rgba(4, 120, 87, 0.95) 100%);
+        padding: 26px 20px;
         border-radius: 18px;
         text-align: center;
         color: #ffffff;
-        box-shadow: 0 10px 25px rgba(6, 78, 59, 0.18);
+        box-shadow: 0 12px 28px rgba(6, 78, 59, 0.22);
         border: 2px solid #d4af37;
-        margin-bottom: 20px;
-    }
-    .hero-box h1 {
+        margin-bottom: 22px;
+    }}
+    .hero-box h1 {{
         color: #fef3c7;
-        font-size: 2rem;
+        font-size: 2.05rem;
         margin-bottom: 6px;
-    }
-    .hero-box p {
+    }}
+    .hero-box p {{
         color: #ecfdf5;
         font-size: 1rem;
         margin: 0;
-    }
-    .pay-card {
-        background: #ffffff;
+    }}
+    .pay-card {{
+        background: rgba(255, 255, 255, 0.96);
         border: 2px solid #d4af37;
         border-radius: 16px;
-        padding: 20px;
+        padding: 22px;
         margin: 14px 0;
         direction: rtl;
         text-align: right;
-        box-shadow: 0 6px 18px rgba(0, 0, 0, 0.06);
-    }
-    .profile-card {
-        background: #ffffff;
+        box-shadow: 0 8px 20px rgba(0, 0, 0, 0.08);
+    }}
+    .profile-card {{
+        background: rgba(255, 255, 255, 0.97);
         border-radius: 16px;
         padding: 20px;
         margin-bottom: 16px;
@@ -71,11 +87,11 @@ st.markdown("""
         border-top: 1px solid #e5e7eb;
         border-left: 1px solid #e5e7eb;
         border-bottom: 1px solid #e5e7eb;
-        box-shadow: 0 6px 18px rgba(0, 0, 0, 0.06);
+        box-shadow: 0 8px 20px rgba(0, 0, 0, 0.08);
         direction: rtl;
         text-align: right;
-    }
-    .code-badge {
+    }}
+    .code-badge {{
         display: inline-block;
         background: #fef3c7;
         color: #92400e;
@@ -85,14 +101,14 @@ st.markdown("""
         font-weight: 700;
         font-size: 0.95rem;
         margin-bottom: 10px;
-    }
-    .info-line {
+    }}
+    .info-line {{
         font-size: 1.02rem;
         color: #1f2937;
         margin: 6px 0;
         line-height: 1.6;
-    }
-    .wa-btn {
+    }}
+    .wa-btn {{
         display: block;
         width: 100%;
         text-align: center;
@@ -104,8 +120,8 @@ st.markdown("""
         padding: 12px 16px;
         border-radius: 12px;
         margin-top: 14px;
-    }
-    div.stButton > button[kind="primary"] {
+    }}
+    div.stButton > button[kind="primary"] {{
         background: linear-gradient(90deg, #1d4ed8 0%, #2563eb 100%) !important;
         color: #ffffff !important;
         border: none !important;
@@ -113,19 +129,55 @@ st.markdown("""
         padding: 0.65rem 1.2rem !important;
         border-radius: 12px !important;
         box-shadow: 0 6px 16px rgba(37, 99, 235, 0.35) !important;
-    }
-    div.stButton > button[kind="primary"]:hover {
+    }}
+    div.stButton > button[kind="primary"]:hover {{
         background: linear-gradient(90deg, #1e40af 0%, #1d4ed8 100%) !important;
-    }
+    }}
 </style>
 """, unsafe_allow_html=True)
 
 st.markdown("""
 <div class="hero-box">
     <h1>💍 رابطہ نکاح — سمارٹ میچنگ پورٹل</h1>
-    <p>معلومات درج کریں، پیکج اور پیمنٹ اسکرین شاٹ لگائیں، اور اپنی شرائط کے مطابق میچنگ کارڈز دیکھیں</p>
+    <p>مکمل وقار، رازداری اور تصدیق شدہ ادائیگی کے ساتھ باوقار رشتوں کی تلاش</p>
 </div>
 """, unsafe_allow_html=True)
+
+
+def verify_payment_screenshot(uploaded_file) -> tuple[bool, str]:
+    """اسکرین شاٹ میں وصول کنندہ کے نام Muhammad Kashif Saleem کی موجودگی چیک کرتا ہے۔"""
+    try:
+        img = Image.open(uploaded_file).convert("RGB")
+    except Exception:
+        return False, "تصویر کھولی نہیں جا سکی۔ براہِ کرم واضح PNG یا JPG اسکرین شاٹ اپ لوڈ کریں۔"
+
+    if not HAS_TESSERACT:
+        return False, "اسکرین شاٹ کی خودکار تصدیق کے لیے سرور پر OCR فعال نہیں ہے۔ براہِ کرم واٹس ایپ پر اسکرین شاٹ بھیجیں۔"
+
+    try:
+        extracted_text = pytesseract.image_to_string(img)
+    except Exception:
+        return False, "اسکرین شاٹ کا متن نہیں پڑھا جا سکا۔ براہِ کرم واضح اسکرین شاٹ اپ لوڈ کریں۔"
+
+    normalized = re.sub(r"\s+", " ", (extracted_text or "").lower()).strip()
+    if not normalized:
+        return False, "اسکرین شاٹ میں کوئی تحریر نظر نہیں آئی۔ براہِ کرم وہ رسید/اسکرین شاٹ اپ لوڈ کریں جس میں نام Muhammad Kashif Saleem واضح ہو۔"
+
+    has_kashif = "kashif" in normalized
+    has_saleem = "saleem" in normalized
+    has_acct = "03006578684" in re.sub(r"\D", "", normalized)
+
+    if has_kashif and has_saleem:
+        return True, "تصدیق کامیاب: اسکرین شاٹ میں نام Muhammad Kashif Saleem موجود ہے۔"
+    if has_kashif and has_acct:
+        return True, "تصدیق کامیاب: اسکرین شاٹ میں اکاؤنٹ اور نام کی تصدیق ہو گئی ہے۔"
+
+    return (
+        False,
+        "یہ پیمنٹ اسکرین شاٹ درست نہیں لگ رہا! اسکرین شاٹ میں وصول کنندہ کا نام "
+        "**Muhammad Kashif Saleem** ہونا لازمی ہے۔ کوئی رینڈم یا پرانی غیر متعلقہ تصویر قبول نہیں ہوگی۔"
+    )
+
 
 @st.cache_data(ttl=60)
 def load_profiles(url: str) -> pd.DataFrame:
@@ -136,6 +188,7 @@ def load_profiles(url: str) -> pd.DataFrame:
     df["Code"] = df["Code"].astype(str).str.strip()
     df = df[df["Code"].notna() & (df["Code"] != "") & (df["Code"].str.lower() != "nan")]
     return df
+
 
 try:
     data = load_profiles(CSV_URL)
@@ -156,9 +209,9 @@ req_col = "مطلوبہ رشتے کی شرائط"
 if "step" not in st.session_state:
     st.session_state.step = "form"
 
-# قدم 1: لازمی معلومات (نام + واٹس ایپ نمبر) اور مطلوبہ شرائط
+# قدم 1: پہلے فارم میں ہی واضح انتخاب کہ لڑکے کے رشتے دیکھنے ہیں یا لڑکی کے
 if st.session_state.step == "form":
-    st.markdown("### 📝 قدم 1: اپنی معلومات اور مطلوبہ رشتے کی شرائط درج کریں")
+    st.markdown("### 📝 قدم 1: اپنی معلومات اور مطلوبہ رشتے کی تفصیل درج کریں")
 
     with st.form("matching_form"):
         u1, u2 = st.columns(2)
@@ -167,16 +220,22 @@ if st.session_state.step == "form":
         with u2:
             user_whatsapp = st.text_input("آپ کا واٹس ایپ نمبر *", placeholder="مثلاً: 03001234567")
 
+        target_choice = st.radio(
+            "آپ کو کن کے رشتے دیکھنے ہیں؟ *",
+            [
+                "لڑکیوں کے رشتے دیکھنے ہیں (صرف لڑکیوں کے کارڈز)",
+                "لڑکوں کے رشتے دیکھنے ہیں (صرف لڑکوں کے کارڈز)"
+            ],
+            horizontal=False
+        )
+
         c1, c2 = st.columns(2)
         with c1:
-            looking_for = st.selectbox(
-                "آپ کو کیسا رشتہ درکار ہے؟",
-                ["لڑکی کا رشتہ (Female)", "لڑکے کا رشتہ (Male)"]
-            )
             pref_city = st.text_input("مطلوبہ شہر (اختیاری)", placeholder="مثلاً: Faisalabad, Lahore, Multan")
         with c2:
             pref_caste = st.text_input("مطلوبہ ذات / برادری / مسلک (اختیاری)", placeholder="مثلاً: Gujjar, Arain, Rajput, Sunni")
-            pref_edu_age = st.text_input("تعلیم، پیشہ یا عمر کی کوئی خاص شرط (اختیاری)", placeholder="مثلاً: Doctor, Job, 25, 30")
+
+        pref_edu_age = st.text_input("تعلیم، پیشہ یا عمر کی کوئی خاص شرط (اختیاری)", placeholder="مثلاً: Doctor, Job, 25, 30")
 
         selected_pkg = st.radio(
             "پیکج منتخب کریں (آپ کو کتنے کارڈز دیکھنے ہیں؟)",
@@ -191,10 +250,12 @@ if st.session_state.step == "form":
             st.error("براہِ کرم اپنا نام اور واٹس ایپ نمبر لازمی درج کریں۔")
         else:
             pkg_info = PACKAGES[selected_pkg]
+            want_female = "لڑکیوں" in target_choice
             st.session_state.criteria = {
                 "user_name": user_name.strip(),
                 "user_whatsapp": user_whatsapp.strip(),
-                "looking_for": looking_for,
+                "target_choice": target_choice,
+                "target_gender": "Female" if want_female else "Male",
                 "pref_city": pref_city.strip().lower(),
                 "pref_caste": pref_caste.strip().lower(),
                 "pref_edu_age": pref_edu_age.strip().lower(),
@@ -205,60 +266,68 @@ if st.session_state.step == "form":
             st.session_state.step = "payment"
             st.rerun()
 
-# قدم 2: فیس کا اسکرین شاٹ بھیجنے کا آپشن + اسکرین شاٹ لگتے ہی نیلا بٹن
+# قدم 2: فیس کا اسکرین شاٹ + نام Muhammad Kashif Saleem کی تصدیق + نیلا بٹن
 elif st.session_state.step == "payment":
     crit = st.session_state.criteria
-    st.markdown("### 💳 قدم 2: سروس فیس ادا کریں اور پیمنٹ کا اسکرین شاٹ بھیجیں")
+    st.markdown("### 💳 قدم 2: سروس فیس ادا کریں اور پیمنٹ کا اسکرین شاٹ اپ لوڈ کریں")
 
     st.markdown(f"""
     <div class="pay-card">
         <h4>ادائیگی کی تفصیل</h4>
         <p>• <strong>نام:</strong> {crit['user_name']} | <strong>واٹس ایپ:</strong> {crit['user_whatsapp']}</p>
+        <p>• <strong>مطلوبہ رشتے:</strong> {crit['target_choice']}</p>
         <p>• <strong>منتخب پیکج:</strong> {crit['package_label']} ({crit['max_cards']} کارڈ)</p>
         <p>• <strong>قابلِ ادائیگی فیس:</strong> <strong>{crit['fee_text']}</strong></p>
         <p>• <strong>JazzCash اکاؤنٹ نمبر:</strong> <strong>{JAZZCASH_NUMBER}</strong></p>
         <p>• <strong>اکاؤنٹ ہولڈر کا نام:</strong> <strong>{JAZZCASH_TITLE}</strong></p>
-        <p>• <strong>طریقہ کار:</strong> JazzCash پر فیس بھیج کر اس کا اسکرین شاٹ نیچے اپ لوڈ کریں۔ اسکرین شاٹ لگتے ہی نیچے والا بٹن <strong>نیلا (Blue)</strong> ہو جائے گا جس سے آپ ایپ کے اندر داخل ہو سکیں گے۔</p>
+        <p>• <strong>ضروری شرط:</strong> اسکرین شاٹ میں نام <strong>{JAZZCASH_TITLE}</strong> واضح لکھا ہونا لازمی ہے۔ کوئی رینڈم یا غلط تصویر قبول نہیں ہوگی۔</p>
     </div>
     """, unsafe_allow_html=True)
 
     wa_help_msg = (
         f"السلام علیکم! میرا نام {crit['user_name']} ہے اور واٹس ایپ نمبر {crit['user_whatsapp']} ہے۔ "
-        f"میں نے رابطہ نکاح ایپ پر ({crit['package_label']}) منتخب کیا ہے اور JazzCash ({JAZZCASH_NUMBER}) پر فیس کے حوالے سے رابطہ کر رہا ہوں۔"
+        f"میں نے ({crit['target_choice']}) اور ({crit['package_label']}) کے لیے JazzCash ({JAZZCASH_NUMBER}) پر فیس کے حوالے سے رابطہ کیا ہے۔"
     )
     wa_help_url = f"https://wa.me/{ADMIN_WHATSAPP}?text={urllib.parse.quote(wa_help_msg)}"
     st.link_button("📲 فیس یا رہنمائی کے لیے واٹس ایپ پر رابطہ کریں", wa_help_url)
 
     uploaded_screenshot = st.file_uploader(
-        "📸 JazzCash پیمنٹ کا اسکرین شاٹ یہاں اپ لوڈ کریں",
+        f"📸 پیمنٹ کا اسکرین شاٹ اپ لوڈ کریں (جس میں {JAZZCASH_TITLE} درج ہو)",
         type=["png", "jpg", "jpeg", "webp"]
     )
 
     if uploaded_screenshot is not None:
         st.image(uploaded_screenshot, caption="اپ لوڈ شدہ پیمنٹ اسکرین شاٹ", width=340)
-        st.session_state.screenshot_name = uploaded_screenshot.name
-        st.success("پیمنٹ کا اسکرین شاٹ لگ گیا ہے! اب نیچے نیلے بٹن پر کلک کر کے ایپ کے اندر داخل ہوں۔")
-        if st.button("🔵 ایپ کے اندر داخل ہوں اور میچنگ کارڈز دیکھیں", type="primary"):
-            st.session_state.step = "inside"
-            st.rerun()
+        is_valid, reason_msg = verify_payment_screenshot(uploaded_screenshot)
+
+        if is_valid:
+            st.session_state.screenshot_name = uploaded_screenshot.name
+            st.success(reason_msg)
+            if st.button("🔵 ایپ کے اندر داخل ہوں اور میچنگ کارڈز دیکھیں", type="primary"):
+                st.session_state.step = "inside"
+                st.rerun()
+        else:
+            st.error(reason_msg)
+            st.button("🔒 درست پیمنٹ اسکرین شاٹ درکار ہے", disabled=True)
     else:
-        st.info("پہلے JazzCash پیمنٹ کا اسکرین شاٹ اپ لوڈ کریں، اس کے بعد ایپ میں داخل ہونے کا بٹن نیلا ہو کر فعال ہو جائے گا۔")
+        st.info(f"پہلے وہ پیمنٹ اسکرین شاٹ اپ لوڈ کریں جس میں **{JAZZCASH_TITLE}** لکھا ہو۔")
         st.button("🔒 پہلے پیمنٹ اسکرین شاٹ اپ لوڈ کریں", disabled=True)
 
     if st.button("⬅️ معلومات / شرائط میں واپس جائیں"):
         st.session_state.step = "form"
         st.rerun()
 
-# قدم 3: ایپ کے اندر داخل ہو کر صرف منتخب تعداد میں میچنگ کارڈز دکھانا
+# قدم 3: صرف منتخب صنف (صرف لڑکیاں یا صرف لڑکے) کے میچنگ کارڈز
 elif st.session_state.step == "inside":
     crit = st.session_state.criteria
     pool = data.copy()
 
+    # سخت صنفی فلٹر: لڑکیوں کا انتخاب ہو تو صرف لڑکیاں، لڑکوں کا انتخاب ہو تو صرف لڑکے
     if gender_col in pool.columns:
-        target_tag = "Female" if "Female" in crit["looking_for"] else "Male"
-        gender_matches = pool[pool[gender_col].astype(str).str.contains(target_tag, case=False, na=False)]
-        if not gender_matches.empty:
-            pool = gender_matches
+        if crit["target_gender"] == "Female":
+            pool = pool[pool[gender_col].astype(str).str.contains("Female|لڑکی", case=False, na=False)]
+        else:
+            pool = pool[pool[gender_col].astype(str).str.contains(r"\bMale\b|لڑکا", case=False, na=False, regex=True)]
 
     def match_score(row):
         score = 0
@@ -283,8 +352,8 @@ elif st.session_state.step == "inside":
     pool = pool.sort_values(by="_score", ascending=False).head(crit["max_cards"])
 
     st.success(
-        f"خوش آمدید {crit['user_name']} ({crit['package_label']}) — "
-        f"آپ کی شرائط کے مطابق **{len(pool)}** میچنگ کارڈز:"
+        f"خوش آمدید {crit['user_name']} ({crit['target_choice']} | {crit['package_label']}) — "
+        f"**{len(pool)}** میچنگ کارڈز:"
     )
 
     if st.button("🔄 نئی تلاش شروع کریں"):
@@ -292,28 +361,31 @@ elif st.session_state.step == "inside":
         st.session_state.pop("screenshot_name", None)
         st.rerun()
 
-    for _, row in pool.iterrows():
-        code_val = str(row.get("Code", "N/A")).strip()
-        gender_val = row.get(gender_col, "") if gender_col in row and pd.notna(row[gender_col]) else "درج نہیں"
-        age_city_val = row.get(age_city_col, "") if age_city_col in row and pd.notna(row[age_city_col]) else "درج نہیں"
-        edu_val = row.get(edu_col, "") if edu_col in row and pd.notna(row[edu_col]) else "درج نہیں"
-        caste_val = row.get(caste_col, "") if caste_col in row and pd.notna(row[caste_col]) else "درج نہیں"
-        req_val = row.get(req_col, "") if req_col in row and pd.notna(row[req_col]) else "عام مناسب رشتہ"
+    if pool.empty:
+        st.warning("اس صنف اور شرائط کے مطابق ابھی کوئی پروفائل دستیاب نہیں ہے۔")
+    else:
+        for _, row in pool.iterrows():
+            code_val = str(row.get("Code", "N/A")).strip()
+            gender_val = row.get(gender_col, "") if gender_col in row and pd.notna(row[gender_col]) else "درج نہیں"
+            age_city_val = row.get(age_city_col, "") if age_city_col in row and pd.notna(row[age_city_col]) else "درج نہیں"
+            edu_val = row.get(edu_col, "") if edu_col in row and pd.notna(row[edu_col]) else "درج نہیں"
+            caste_val = row.get(caste_col, "") if caste_col in row and pd.notna(row[caste_col]) else "درج نہیں"
+            req_val = row.get(req_col, "") if req_col in row and pd.notna(row[req_col]) else "عام مناسب رشتہ"
 
-        wa_msg = (
-            f"السلام علیکم! میرا نام {crit['user_name']} ہے اور واٹس ایپ نمبر {crit['user_whatsapp']} ہے۔ "
-            f"میں نے ({crit['package_label']}) کے تحت پروفائل کوڈ {code_val} کی تفصیلات کے لیے رابطہ کیا ہے۔"
-        )
-        wa_url = f"https://wa.me/{ADMIN_WHATSAPP}?text={urllib.parse.quote(wa_msg)}"
+            wa_msg = (
+                f"السلام علیکم! میرا نام {crit['user_name']} ہے اور واٹس ایپ نمبر {crit['user_whatsapp']} ہے۔ "
+                f"میں نے ({crit['target_choice']} | {crit['package_label']}) کے تحت پروفائل کوڈ {code_val} کی تفصیلات کے لیے رابطہ کیا ہے۔"
+            )
+            wa_url = f"https://wa.me/{ADMIN_WHATSAPP}?text={urllib.parse.quote(wa_msg)}"
 
-        st.markdown(f"""
-        <div class="profile-card">
-            <div class="code-badge">پروفائل کوڈ: {code_val}</div>
-            <div class="info-line"><strong>👤 نوعیت:</strong> {gender_val}</div>
-            <div class="info-line"><strong>📍 عمر اور شہر:</strong> {age_city_val}</div>
-            <div class="info-line"><strong>🎓 تعلیم / پیشہ:</strong> {edu_val}</div>
-            <div class="info-line"><strong>🕌 ذات / مسلک:</strong> {caste_val}</div>
-            <div class="info-line"><strong>📝 شرائط:</strong> {req_val}</div>
-            <a class="wa-btn" href="{wa_url}" target="_blank">📲 کوڈ {code_val} کے لیے واٹس ایپ پر رابطہ کریں</a>
-        </div>
-        """, unsafe_allow_html=True)
+            st.markdown(f"""
+            <div class="profile-card">
+                <div class="code-badge">پروفائل کوڈ: {code_val}</div>
+                <div class="info-line"><strong>👤 نوعیت:</strong> {gender_val}</div>
+                <div class="info-line"><strong>📍 عمر اور شہر:</strong> {age_city_val}</div>
+                <div class="info-line"><strong>🎓 تعلیم / پیشہ:</strong> {edu_val}</div>
+                <div class="info-line"><strong>🕌 ذات / مسلک:</strong> {caste_val}</div>
+                <div class="info-line"><strong>📝 شرائط:</strong> {req_val}</div>
+                <a class="wa-btn" href="{wa_url}" target="_blank">📲 کوڈ {code_val} کے لیے واٹس ایپ پر رابطہ کریں</a>
+            </div>
+            """, unsafe_allow_html=True)
