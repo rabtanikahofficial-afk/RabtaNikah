@@ -1,3 +1,5 @@
+import base64
+import os
 import re
 import urllib.parse
 import pandas as pd
@@ -19,9 +21,9 @@ st.set_page_config(
 # آپ کا واٹس ایپ نمبر (03077764432 -> 923077764432)
 ADMIN_WHATSAPP = "923077764432"
 
-# آپ کے JazzCash اکاؤنٹ کی تفصیل
-JAZZCASH_NUMBER = "03006578684"
-JAZZCASH_TITLE = "Muhammad Kashif Saleem"
+# پس منظر کی تصدیق کے لیے اکاؤنٹ کی تفصیل (اسکرین پر سامنے شو نہیں ہوگی)
+_EXPECTED_HOLDER = "Muhammad Kashif Saleem"
+_EXPECTED_ACCT = "03006578684"
 
 # فائنل فیس پیکجز
 PACKAGES = {
@@ -34,24 +36,40 @@ SHEET_ID = "1v48ZeX_vWhSM0bfg9MF3Cm9YOcDfIgVF7mh9M4lMr1o"
 SHEET_GID = "1871470616"
 CSV_URL = f"https://docs.google.com/spreadsheets/d/{SHEET_ID}/gviz/tq?tqx=out:csv&gid={SHEET_GID}"
 
-# خوبصورت بیک گراؤنڈ امیج / پیٹرن + گولڈن و ایمرلڈ ڈیزائن
-BG_IMAGE_URL = "https://images.unsplash.com/photo-1519741497674-611481863552?auto=format&fit=crop&w=1600&q=80"
+BG_FILE = "background.png"
+
+
+def get_bg_css(image_path: str) -> str:
+    if os.path.exists(image_path):
+        with open(image_path, "rb") as f:
+            b64_img = base64.b64encode(f.read()).decode("utf-8")
+        return f"""
+        .stApp {{
+            background-image:
+                linear-gradient(rgba(252, 248, 240, 0.78), rgba(244, 249, 246, 0.82)),
+                url("data:image/png;base64,{b64_img}");
+            background-size: cover;
+            background-position: center;
+            background-repeat: no-repeat;
+            background-attachment: fixed;
+            color: #1f2937;
+        }}
+        """
+    return """
+    .stApp {
+        background: linear-gradient(135deg, #fdfbf7 0%, #f5ede0 50%, #ebf3ee 100%);
+        color: #1f2937;
+    }
+    """
+
 
 st.markdown(f"""
 <style>
-    .stApp {{
-        background-image:
-            linear-gradient(rgba(250, 245, 235, 0.88), rgba(240, 248, 244, 0.90)),
-            url("{BG_IMAGE_URL}");
-        background-size: cover;
-        background-position: center;
-        background-attachment: fixed;
-        color: #1f2937;
-    }}
+    {get_bg_css(BG_FILE)}
     .hero-box {{
         background: linear-gradient(135deg, rgba(6, 78, 59, 0.95) 0%, rgba(4, 120, 87, 0.95) 100%);
         padding: 26px 20px;
-        border-radius: 18px;
+        border-radius: 20px;
         text-align: center;
         color: #ffffff;
         box-shadow: 0 12px 28px rgba(6, 78, 59, 0.22);
@@ -69,25 +87,25 @@ st.markdown(f"""
         margin: 0;
     }}
     .pay-card {{
-        background: rgba(255, 255, 255, 0.96);
+        background: rgba(255, 255, 255, 0.95);
         border: 2px solid #d4af37;
-        border-radius: 16px;
+        border-radius: 18px;
         padding: 22px;
         margin: 14px 0;
         direction: rtl;
         text-align: right;
-        box-shadow: 0 8px 20px rgba(0, 0, 0, 0.08);
+        box-shadow: 0 8px 22px rgba(0, 0, 0, 0.08);
     }}
     .profile-card {{
-        background: rgba(255, 255, 255, 0.97);
-        border-radius: 16px;
+        background: rgba(255, 255, 255, 0.96);
+        border-radius: 18px;
         padding: 20px;
         margin-bottom: 16px;
         border-right: 6px solid #047857;
         border-top: 1px solid #e5e7eb;
         border-left: 1px solid #e5e7eb;
         border-bottom: 1px solid #e5e7eb;
-        box-shadow: 0 8px 20px rgba(0, 0, 0, 0.08);
+        box-shadow: 0 8px 22px rgba(0, 0, 0, 0.08);
         direction: rtl;
         text-align: right;
     }}
@@ -145,38 +163,33 @@ st.markdown("""
 
 
 def verify_payment_screenshot(uploaded_file) -> tuple[bool, str]:
-    """اسکرین شاٹ میں وصول کنندہ کے نام Muhammad Kashif Saleem کی موجودگی چیک کرتا ہے۔"""
+    """پس منظر میں اسکرین شاٹ کی تصدیق کرتا ہے؛ نام اسکرین پر ظاہر نہیں کرتا۔"""
     try:
         img = Image.open(uploaded_file).convert("RGB")
     except Exception:
-        return False, "تصویر کھولی نہیں جا سکی۔ براہِ کرم واضح PNG یا JPG اسکرین شاٹ اپ لوڈ کریں۔"
+        return False, "تصویر کھولی نہیں جا سکی۔ براہِ کرم واضح پیمنٹ اسکرین شاٹ اپ لوڈ کریں۔"
 
     if not HAS_TESSERACT:
-        return False, "اسکرین شاٹ کی خودکار تصدیق کے لیے سرور پر OCR فعال نہیں ہے۔ براہِ کرم واٹس ایپ پر اسکرین شاٹ بھیجیں۔"
+        return False, "اسکرین شاٹ کی تصدیق کا نظام دستیاب نہیں ہے۔ براہِ کرم واٹس ایپ پر اسکرین شاٹ بھیجیں۔"
 
     try:
         extracted_text = pytesseract.image_to_string(img)
     except Exception:
-        return False, "اسکرین شاٹ کا متن نہیں پڑھا جا سکا۔ براہِ کرم واضح اسکرین شاٹ اپ لوڈ کریں۔"
+        return False, "اسکرین شاٹ کا متن نہیں پڑھا جا سکا۔ براہِ کرم واضح پیمنٹ اسکرین شاٹ اپ لوڈ کریں۔"
 
     normalized = re.sub(r"\s+", " ", (extracted_text or "").lower()).strip()
     if not normalized:
-        return False, "اسکرین شاٹ میں کوئی تحریر نظر نہیں آئی۔ براہِ کرم وہ رسید/اسکرین شاٹ اپ لوڈ کریں جس میں نام Muhammad Kashif Saleem واضح ہو۔"
+        return False, "یہ درست پیمنٹ اسکرین شاٹ نہیں لگ رہا۔ براہِ کرم ادائیگی کی واضح رسید اپ لوڈ کریں۔"
 
-    has_kashif = "kashif" in normalized
-    has_saleem = "saleem" in normalized
-    has_acct = "03006578684" in re.sub(r"\D", "", normalized)
+    parts = [p.strip().lower() for p in _EXPECTED_HOLDER.split() if p.strip()]
+    matched_parts = sum(1 for p in parts if p in normalized)
+    digits_only = re.sub(r"\D", "", normalized)
+    has_acct = _EXPECTED_ACCT in digits_only
 
-    if has_kashif and has_saleem:
-        return True, "تصدیق کامیاب: اسکرین شاٹ میں نام Muhammad Kashif Saleem موجود ہے۔"
-    if has_kashif and has_acct:
-        return True, "تصدیق کامیاب: اسکرین شاٹ میں اکاؤنٹ اور نام کی تصدیق ہو گئی ہے۔"
+    if matched_parts >= 2 or (matched_parts >= 1 and has_acct):
+        return True, "پیمنٹ اسکرین شاٹ کی تصدیق ہو گئی ہے۔ اب نیچے نیلے بٹن سے ایپ میں داخل ہوں۔"
 
-    return (
-        False,
-        "یہ پیمنٹ اسکرین شاٹ درست نہیں لگ رہا! اسکرین شاٹ میں وصول کنندہ کا نام "
-        "**Muhammad Kashif Saleem** ہونا لازمی ہے۔ کوئی رینڈم یا پرانی غیر متعلقہ تصویر قبول نہیں ہوگی۔"
-    )
+    return False, "یہ پیمنٹ اسکرین شاٹ درست نہیں لگ رہا۔ براہِ کرم متعلقہ ادائیگی کی رسید اپ لوڈ کریں۔"
 
 
 @st.cache_data(ttl=60)
@@ -266,7 +279,7 @@ if st.session_state.step == "form":
             st.session_state.step = "payment"
             st.rerun()
 
-# قدم 2: فیس کا اسکرین شاٹ + نام Muhammad Kashif Saleem کی تصدیق + نیلا بٹن
+# قدم 2: فیس کا اسکرین شاٹ + پس منظر میں تصدیق + نیلا بٹن
 elif st.session_state.step == "payment":
     crit = st.session_state.criteria
     st.markdown("### 💳 قدم 2: سروس فیس ادا کریں اور پیمنٹ کا اسکرین شاٹ اپ لوڈ کریں")
@@ -278,21 +291,20 @@ elif st.session_state.step == "payment":
         <p>• <strong>مطلوبہ رشتے:</strong> {crit['target_choice']}</p>
         <p>• <strong>منتخب پیکج:</strong> {crit['package_label']} ({crit['max_cards']} کارڈ)</p>
         <p>• <strong>قابلِ ادائیگی فیس:</strong> <strong>{crit['fee_text']}</strong></p>
-        <p>• <strong>JazzCash اکاؤنٹ نمبر:</strong> <strong>{JAZZCASH_NUMBER}</strong></p>
-        <p>• <strong>اکاؤنٹ ہولڈر کا نام:</strong> <strong>{JAZZCASH_TITLE}</strong></p>
-        <p>• <strong>ضروری شرط:</strong> اسکرین شاٹ میں نام <strong>{JAZZCASH_TITLE}</strong> واضح لکھا ہونا لازمی ہے۔ کوئی رینڈم یا غلط تصویر قبول نہیں ہوگی۔</p>
+        <p>• <strong>ادائیگی کا اکاؤنٹ:</strong> JazzCash — <strong>{_EXPECTED_ACCT}</strong></p>
+        <p>• <strong>طریقہ کار:</strong> فیس ادا کر کے ادائیگی کا اسکرین شاٹ نیچے اپ لوڈ کریں۔ تصدیق ہوتے ہی نیچے والا بٹن <strong>نیلا (Blue)</strong> ہو جائے گا۔</p>
     </div>
     """, unsafe_allow_html=True)
 
     wa_help_msg = (
         f"السلام علیکم! میرا نام {crit['user_name']} ہے اور واٹس ایپ نمبر {crit['user_whatsapp']} ہے۔ "
-        f"میں نے ({crit['target_choice']}) اور ({crit['package_label']}) کے لیے JazzCash ({JAZZCASH_NUMBER}) پر فیس کے حوالے سے رابطہ کیا ہے۔"
+        f"میں نے ({crit['target_choice']}) اور ({crit['package_label']}) کے لیے فیس کے حوالے سے رابطہ کیا ہے۔"
     )
     wa_help_url = f"https://wa.me/{ADMIN_WHATSAPP}?text={urllib.parse.quote(wa_help_msg)}"
     st.link_button("📲 فیس یا رہنمائی کے لیے واٹس ایپ پر رابطہ کریں", wa_help_url)
 
     uploaded_screenshot = st.file_uploader(
-        f"📸 پیمنٹ کا اسکرین شاٹ اپ لوڈ کریں (جس میں {JAZZCASH_TITLE} درج ہو)",
+        "📸 پیمنٹ کا اسکرین شاٹ یہاں اپ لوڈ کریں",
         type=["png", "jpg", "jpeg", "webp"]
     )
 
@@ -310,7 +322,7 @@ elif st.session_state.step == "payment":
             st.error(reason_msg)
             st.button("🔒 درست پیمنٹ اسکرین شاٹ درکار ہے", disabled=True)
     else:
-        st.info(f"پہلے وہ پیمنٹ اسکرین شاٹ اپ لوڈ کریں جس میں **{JAZZCASH_TITLE}** لکھا ہو۔")
+        st.info("پہلے پیمنٹ کا اسکرین شاٹ اپ لوڈ کریں، اس کے بعد ایپ میں داخل ہونے کا بٹن فعال ہو جائے گا۔")
         st.button("🔒 پہلے پیمنٹ اسکرین شاٹ اپ لوڈ کریں", disabled=True)
 
     if st.button("⬅️ معلومات / شرائط میں واپس جائیں"):
@@ -322,7 +334,6 @@ elif st.session_state.step == "inside":
     crit = st.session_state.criteria
     pool = data.copy()
 
-    # سخت صنفی فلٹر: لڑکیوں کا انتخاب ہو تو صرف لڑکیاں، لڑکوں کا انتخاب ہو تو صرف لڑکے
     if gender_col in pool.columns:
         if crit["target_gender"] == "Female":
             pool = pool[pool[gender_col].astype(str).str.contains("Female|لڑکی", case=False, na=False)]
