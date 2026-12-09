@@ -49,16 +49,17 @@ def get_bg_css(image_path: str, fallback_url: str) -> str:
         img_source = f'url("{fallback_url}")'
 
     return f"""
-    .stApp, [data-testid="stAppViewContainer"] {{
+    .stApp, [data-testid="stAppViewContainer"], [data-testid="stMain"] {{
         background-image:
-            linear-gradient(rgba(255, 252, 245, 0.35), rgba(248, 252, 249, 0.40)),
+            linear-gradient(rgba(255, 252, 245, 0.12), rgba(255, 252, 245, 0.18)),
             {img_source} !important;
         background-size: cover !important;
         background-position: center center !important;
         background-repeat: no-repeat !important;
+        background-attachment: fixed !important;
         color: #111827;
     }}
-    [data-testid="stHeader"] {{
+    [data-testid="stHeader"], [data-testid="stBottom"] {{
         background: transparent !important;
     }}
     """
@@ -69,7 +70,7 @@ st.markdown(f"""
     {get_bg_css(BG_FILE, RAW_BG_URL)}
 
     [data-testid="stForm"] {{
-        background: rgba(255, 255, 255, 0.90);
+        background: rgba(255, 255, 255, 0.88);
         padding: 24px;
         border-radius: 18px;
         border: 1.5px solid #d4af37;
@@ -120,7 +121,7 @@ st.markdown(f"""
         margin: 0;
     }}
     .pay-card {{
-        background: rgba(255, 255, 255, 0.95);
+        background: rgba(255, 255, 255, 0.92);
         border: 2px solid #d4af37;
         border-radius: 18px;
         padding: 22px;
@@ -130,7 +131,7 @@ st.markdown(f"""
         box-shadow: 0 8px 22px rgba(0, 0, 0, 0.08);
     }}
     .profile-card {{
-        background: rgba(255, 255, 255, 0.96);
+        background: rgba(255, 255, 255, 0.94);
         border-radius: 18px;
         padding: 20px;
         margin-bottom: 16px;
