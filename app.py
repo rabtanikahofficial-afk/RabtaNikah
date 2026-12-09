@@ -37,38 +37,39 @@ SHEET_GID = "1871470616"
 CSV_URL = f"https://docs.google.com/spreadsheets/d/{SHEET_ID}/gviz/tq?tqx=out:csv&gid={SHEET_GID}"
 
 BG_FILE = "background.png"
+RAW_BG_URL = "https://raw.githubusercontent.com/rabtanikahofficial-afk/RabtaNikah/main/background.png"
 
 
-def get_bg_css(image_path: str) -> str:
+def get_bg_css(image_path: str, fallback_url: str) -> str:
     if os.path.exists(image_path):
         with open(image_path, "rb") as f:
             b64_img = base64.b64encode(f.read()).decode("utf-8")
-        return f"""
-        .stApp {{
-            background-image:
-                linear-gradient(rgba(255, 252, 245, 0.45), rgba(248, 252, 249, 0.50)),
-                url("data:image/png;base64,{b64_img}");
-            background-size: cover;
-            background-position: center;
-            background-repeat: no-repeat;
-            background-attachment: fixed;
-            color: #111827;
-        }}
-        """
-    return """
-    .stApp {
-        background: linear-gradient(135deg, #fdfbf7 0%, #f5ede0 50%, #ebf3ee 100%);
+        img_source = f'url("data:image/png;base64,{b64_img}")'
+    else:
+        img_source = f'url("{fallback_url}")'
+
+    return f"""
+    .stApp, [data-testid="stAppViewContainer"] {{
+        background-image:
+            linear-gradient(rgba(255, 252, 245, 0.35), rgba(248, 252, 249, 0.40)),
+            {img_source} !important;
+        background-size: cover !important;
+        background-position: center center !important;
+        background-repeat: no-repeat !important;
         color: #111827;
-    }
+    }}
+    [data-testid="stHeader"] {{
+        background: transparent !important;
+    }}
     """
 
 
 st.markdown(f"""
 <style>
-    {get_bg_css(BG_FILE)}
+    {get_bg_css(BG_FILE, RAW_BG_URL)}
 
     [data-testid="stForm"] {{
-        background: rgba(255, 255, 255, 0.92);
+        background: rgba(255, 255, 255, 0.90);
         padding: 24px;
         border-radius: 18px;
         border: 1.5px solid #d4af37;
@@ -99,7 +100,7 @@ st.markdown(f"""
     }}
 
     .hero-box {{
-        background: linear-gradient(135deg, rgba(6, 78, 59, 0.96) 0%, rgba(4, 120, 87, 0.96) 100%);
+        background: linear-gradient(135deg, rgba(6, 78, 59, 0.95) 0%, rgba(4, 120, 87, 0.95) 100%);
         padding: 26px 20px;
         border-radius: 20px;
         text-align: center;
@@ -119,7 +120,7 @@ st.markdown(f"""
         margin: 0;
     }}
     .pay-card {{
-        background: rgba(255, 255, 255, 0.96);
+        background: rgba(255, 255, 255, 0.95);
         border: 2px solid #d4af37;
         border-radius: 18px;
         padding: 22px;
@@ -129,7 +130,7 @@ st.markdown(f"""
         box-shadow: 0 8px 22px rgba(0, 0, 0, 0.08);
     }}
     .profile-card {{
-        background: rgba(255, 255, 255, 0.97);
+        background: rgba(255, 255, 255, 0.96);
         border-radius: 18px;
         padding: 20px;
         margin-bottom: 16px;
