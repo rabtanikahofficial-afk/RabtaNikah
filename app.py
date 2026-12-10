@@ -5,7 +5,7 @@ import urllib.parse
 
 import pandas as pd
 import streamlit as st
-from PIL import Image
+from PIL import Image, ImageEnhance, ImageOps
 
 try:
     import pytesseract
@@ -313,34 +313,84 @@ st.markdown(
 
 
 # =========================================================
-#  مددگار فنکشنز — اصل تصدیق اور میچنگ منطق برقرار
+#  مددگار فنکشنز — بہتر OCR اور لچکدار تصدیق
 # =========================================================
 
+def _prepare_ocr_variants(img: Image.Image) -> list[Image.Image]:
+    """تصویر کو سیدھا اور صاف کر کے OCR کے لیے مختلف زاویے/کنٹراسٹ تیار کرتا ہے۔"""
+    oriented = ImageOps.exif_transpose(img).convert("RGB")
+    w, h = oriented.size
+    if max(w, h) < 1200:
+        scale = 1200 / max(w, h)
+        oriented = oriented.resize((int(w * scale), int(h * scale)), Image.Resampling.LANCZOS)
+
+    variants = []
+    for angle in (0, 90, 270, 180):
+        rotated = oriented.rotate(angle, expand=True) if angle else oriented
+        gray = ImageOps.grayscale(rotated)
+        contrasted = ImageEnhance.Contrast(ImageOps.autocontrast(gray)).enhance(1.8)
+        variants.append(contrasted)
+        bw = contrasted.point(lambda x: 255 if x > 145 else 0)
+        variants.append(bw)
+    return variants
+
+
+def _matches_expected_payment(raw_text: str) -> bool:
+    """نام کے حصوں اور پورے یا ماسکڈ اکاؤنٹ نمبر (مثلاً 0300xxx8684) کی جانچ کرتا ہے۔"""
+    normalized = re.sub(r"\s+", " ", (raw_text or "").lower()).strip()
+    if not normalized:
+        return False
+
+    parts = [part.strip().lower() for part in _EXPECTED_HOLDER.split() if part.strip()]
+    matched_parts = sum(1 for part in parts if part in normalized)
+
+    digits_only = re.sub(r"\D", "", normalized)
+    exact_acct = _EXPECTED_ACCT in digits_only
+    prefix_match = _EXPECTED_ACCT[:4] in digits_only
+    suffix_match = _EXPECTED_ACCT[-4:] in digits_only
+    masked_match = prefix_match and suffix_match
+
+    return exact_acct or matched_parts >= 2 or (matched_parts >= 1 and masked_match)
+
+
 def verify_payment_screenshot(uploaded_file) -> tuple[bool, str]:
-    """اپ لوڈ شدہ اسکرین شاٹ کا موجودہ OCR طریقے سے جائزہ لیتا ہے۔"""
+    """اپ لوڈ شدہ اسکرین شاٹ سے متن نکال کر تصدیق کرتا ہے۔"""
     try:
-        img = Image.open(uploaded_file).convert("RGB")
+        uploaded_file.seek(0)
+        img = Image.open(uploaded_file)
+        img.load()
     except Exception:
         return False, "تصویر کھولی نہیں جا سکی۔ براہِ کرم واضح پیمنٹ اسکرین شاٹ اپ لوڈ کریں۔"
 
     if not HAS_TESSERACT:
         return False, "اسکرین شاٹ کی تصدیق کا نظام دستیاب نہیں ہے۔ براہِ کرم واٹس ایپ پر اسکرین شاٹ بھیجیں۔"
 
+    collected_texts = []
+    ocr_succeeded = False
+
     try:
-        extracted_text = pytesseract.image_to_string(img)
+        for variant in _prepare_ocr_variants(img):
+            for psm in ("--psm 6", "--psm 4", "--psm 11"):
+                try:
+                    txt = pytesseract.image_to_string(variant, config=psm)
+                    ocr_succeeded = True
+                    if txt and txt.strip():
+                        collected_texts.append(txt)
+                        if _matches_expected_payment("\n".join(collected_texts)):
+                            return True, "پیمنٹ اسکرین شاٹ کی تصدیق ہو گئی ہے۔ اب نیچے نیلے بٹن سے ایپ میں داخل ہوں۔"
+                except Exception:
+                    continue
     except Exception:
         return False, "اسکرین شاٹ کا متن نہیں پڑھا جا سکا۔ براہِ کرم واضح پیمنٹ اسکرین شاٹ اپ لوڈ کریں۔"
 
-    normalized = re.sub(r"\s+", " ", (extracted_text or "").lower()).strip()
-    if not normalized:
+    combined_text = "\n".join(collected_texts).strip()
+    if not combined_text and not ocr_succeeded:
+        return False, "اسکرین شاٹ کا متن نہیں پڑھا جا سکا۔ براہِ کرم واضح پیمنٹ اسکرین شاٹ اپ لوڈ کریں۔"
+
+    if not combined_text:
         return False, "یہ درست پیمنٹ اسکرین شاٹ نہیں لگ رہا۔ براہِ کرم ادائیگی کی واضح رسید اپ لوڈ کریں۔"
 
-    parts = [part.strip().lower() for part in _EXPECTED_HOLDER.split() if part.strip()]
-    matched_parts = sum(1 for part in parts if part in normalized)
-    digits_only = re.sub(r"\D", "", normalized)
-    has_acct = _EXPECTED_ACCT in digits_only
-
-    if matched_parts >= 2 or (matched_parts >= 1 and has_acct):
+    if _matches_expected_payment(combined_text):
         return True, "پیمنٹ اسکرین شاٹ کی تصدیق ہو گئی ہے۔ اب نیچے نیلے بٹن سے ایپ میں داخل ہوں۔"
 
     return False, "یہ پیمنٹ اسکرین شاٹ درست نہیں لگ رہا۔ براہِ کرم متعلقہ ادائیگی کی رسید اپ لوڈ کریں۔"
@@ -715,4 +765,3 @@ st.markdown(
     """,
     unsafe_allow_html=True,
 )
-  
