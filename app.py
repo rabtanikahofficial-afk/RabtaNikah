@@ -17,7 +17,7 @@ except Exception:
 
 # =========================================================
 #  رابطہ نکاح — سمارٹ میچنگ پورٹل
-#  اصل معلومات، فیس، اکاؤنٹ، گوگل شیٹ اور میچنگ منطق برقرار
+#  اصل معلومات، فیس، اکاؤنٹ، گوگل شیٹ، میچنگ اور رجسٹریشن
 # =========================================================
 
 st.set_page_config(
@@ -29,6 +29,7 @@ st.set_page_config(
 
 # بنیادی معلومات — تبدیل نہیں کی گئیں
 ADMIN_WHATSAPP = "923077764432"
+REGISTRATION_FORM_URL = "https://forms.gle/3pQxUxPaaQX4H6QL6"
 
 _EXPECTED_HOLDER = "Muhammad Kashif Saleem"
 _EXPECTED_ACCT = "03006578684"
@@ -149,6 +150,27 @@ st.markdown(
         border-right: 5px solid var(--gold);
         padding: 5px 12px 5px 0;
         margin: 20px 0 16px 0;
+    }}
+
+    .reg-banner {{
+        background: rgba(255, 255, 255, .96);
+        border: 1.5px solid var(--gold);
+        border-radius: 20px;
+        padding: 20px 22px;
+        margin-bottom: 20px;
+        direction: rtl;
+        text-align: right;
+        box-shadow: 0 8px 22px rgba(0, 0, 0, .06);
+        line-height: 1.9;
+    }}
+    .reg-banner h4 {{
+        color: var(--emerald) !important;
+        font-size: 1.2rem;
+        margin: 0 0 6px 0;
+    }}
+    .reg-banner p {{
+        margin: 0 0 12px 0;
+        font-size: 1rem;
     }}
 
     [data-testid="stForm"] {{
@@ -300,7 +322,7 @@ st.markdown(
         [data-testid="stForm"] {{
             padding: 16px 13px;
         }}
-        .pay-card, .profile-card {{
+        .pay-card, .profile-card, .reg-banner {{
             padding: 17px 14px;
         }}
     }}
@@ -341,7 +363,7 @@ def _extract_receipt_references(raw_text: str) -> set[str]:
         text,
     ):
         token = m.group(1).strip()
-        if token and not token.isdigit() or len(token) >= 5:
+        if token and (not token.isdigit() or len(token) >= 5):
             refs.add(token)
     return refs
 
@@ -549,12 +571,28 @@ if "step" not in st.session_state:
 
 
 # =========================================================
-#  قدم 1 — صارف کی معلومات اور مطلوبہ رشتے
+#  قدم 1 — نئی رجسٹریشن یا صارف کی معلومات اور مطلوبہ رشتے
 # =========================================================
 
 if st.session_state.step == "form":
     st.markdown(
-        '<div class="section-heading">📝 قدم 1: اپنی معلومات اور مطلوبہ رشتے کی تفصیل درج کریں</div>',
+        """
+        <div class="reg-banner">
+            <h4>📝 نیا رشتہ رجسٹر کروانا ہے؟ (New Registration)</h4>
+            <p>اگر آپ رابطہ نکاح میں اپنا یا اپنے خاندان کے فرد کا پروفائل شامل کروانا چاہتے ہیں تو نیچے رجسٹریشن فارم کھول کر تفصیل درج کریں۔</p>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    st.link_button(
+        "✨ نیا رجسٹریشن فارم کھولیں (New Registration)",
+        REGISTRATION_FORM_URL,
+        use_container_width=True,
+    )
+
+    st.markdown(
+        '<div class="section-heading">🔎 قدم 1: رشتے تلاش کرنے کے لیے اپنی معلومات درج کریں</div>',
         unsafe_allow_html=True,
     )
 
