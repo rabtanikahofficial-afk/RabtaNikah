@@ -33,8 +33,8 @@ _EXPECTED_HOLDER = "Muhammad Kashif Saleem"
 _EXPECTED_ACCT = "03006578684"
 
 PACKAGES = {
-    "1 کارڈ پیکج — PKR 200": {"cards": 1, "fee": "PKR 200"},
-    "5 کارڈز پیکج — PKR 650": {"cards": 5, "fee": "PKR 650"},
+    "1 کارڈ پیکج — PKR 200": {"cards": 1, "fee": "PKR 200", "amount": 200},
+    "5 کارڈز پیکج — PKR 650": {"cards": 5, "fee": "PKR 650", "amount": 650},
 }
 
 SHEET_ID = "1v48ZeX_vWhSM0bfg9MF3Cm9YOcDfIgVF7mh9M4lMr1o"
@@ -313,7 +313,7 @@ st.markdown(
 
 
 # =========================================================
-#  مددگار فنکشنز — بہتر OCR اور لچکدار تصدیق
+#  مددگار فنکشنز — بہتر OCR، اکاؤنٹ اور پیکج کی رقم کی جانچ
 # =========================================================
 
 def _prepare_ocr_variants(img: Image.Image) -> list[Image.Image]:
@@ -335,7 +335,7 @@ def _prepare_ocr_variants(img: Image.Image) -> list[Image.Image]:
     return variants
 
 
-def _matches_expected_payment(raw_text: str) -> bool:
+def _has_recipient_match(raw_text: str) -> bool:
     """نام کے حصوں اور پورے یا ماسکڈ اکاؤنٹ نمبر (مثلاً 0300xxx8684) کی جانچ کرتا ہے۔"""
     normalized = re.sub(r"\s+", " ", (raw_text or "").lower()).strip()
     if not normalized:
@@ -353,8 +353,29 @@ def _matches_expected_payment(raw_text: str) -> bool:
     return exact_acct or matched_parts >= 2 or (matched_parts >= 1 and masked_match)
 
 
-def verify_payment_screenshot(uploaded_file) -> tuple[bool, str]:
-    """اپ لوڈ شدہ اسکرین شاٹ سے متن نکال کر تصدیق کرتا ہے۔"""
+def _has_expected_amount(raw_text: str, required_amount: int) -> tuple[bool, bool]:
+    """
+    واپس کرتا ہے: (مطلوبہ_رقم_ملی_یا_نہیں، کوئی_اور_رقم_واضح_ملی_یا_نہیں)
+    """
+    text = (raw_text or "").lower()
+    # اکاؤنٹ نمبر کے حصے ہٹا کر ممکنہ رقوم تلاش کریں
+    cleaned_for_amt = re.sub(r"0300\w*\d{4}", " ", text)
+    cleaned_for_amt = re.sub(r"\b\d{10,}\b", " ", cleaned_for_amt)
+
+    candidates = []
+    for m in re.finditer(r"(?:pkr|rs\.?|amount|paid|total)?\s*[:\-]?\s*(\d{2,5})(?:\.\d{1,2})?", cleaned_for_amt):
+        val = int(m.group(1))
+        # سال (2026 وغیرہ) یا وقت کے عام ہندسوں کو الگ رکھیں
+        if 50 <= val <= 50000 and val not in (2024, 2025, 2026, 2027):
+            candidates.append(val)
+
+    has_req = required_amount in candidates
+    has_other = any(v != required_amount for v in candidates)
+    return has_req, has_other
+
+
+def verify_payment_screenshot(uploaded_file, required_amount: int) -> tuple[bool, str]:
+    """اپ لوڈ شدہ اسکرین شاٹ سے متن نکال کر اکاؤنٹ اور منتخب پیکج کی رقم کی تصدیق کرتا ہے۔"""
     try:
         uploaded_file.seek(0)
         img = Image.open(uploaded_file)
@@ -376,8 +397,6 @@ def verify_payment_screenshot(uploaded_file) -> tuple[bool, str]:
                     ocr_succeeded = True
                     if txt and txt.strip():
                         collected_texts.append(txt)
-                        if _matches_expected_payment("\n".join(collected_texts)):
-                            return True, "پیمنٹ اسکرین شاٹ کی تصدیق ہو گئی ہے۔ اب نیچے نیلے بٹن سے ایپ میں داخل ہوں۔"
                 except Exception:
                     continue
     except Exception:
@@ -390,10 +409,23 @@ def verify_payment_screenshot(uploaded_file) -> tuple[bool, str]:
     if not combined_text:
         return False, "یہ درست پیمنٹ اسکرین شاٹ نہیں لگ رہا۔ براہِ کرم ادائیگی کی واضح رسید اپ لوڈ کریں۔"
 
-    if _matches_expected_payment(combined_text):
-        return True, "پیمنٹ اسکرین شاٹ کی تصدیق ہو گئی ہے۔ اب نیچے نیلے بٹن سے ایپ میں داخل ہوں۔"
+    if not _has_recipient_match(combined_text):
+        return False, "یہ پیمنٹ اسکرین شاٹ درست نہیں لگ رہا۔ براہِ کرم متعلقہ ادائیگی کی رسید اپ لوڈ کریں۔"
 
-    return False, "یہ پیمنٹ اسکرین شاٹ درست نہیں لگ رہا۔ براہِ کرم متعلقہ ادائیگی کی رسید اپ لوڈ کریں۔"
+    has_req, has_other = _has_expected_amount(combined_text, required_amount)
+    if has_req:
+        return True, "پیمنٹ اسکرین شاٹ اور منتخب پیکج کی رقم کی تصدیق ہو گئی ہے۔ اب نیچے بٹن سے ایپ میں داخل ہوں۔"
+
+    if has_other:
+        return (
+            False,
+            f"اس رسید کی رقم منتخب پیکج (PKR {required_amount}) کے مطابق نہیں ہے۔ براہِ کرم PKR {required_amount} کی درست رسید اپ لوڈ کریں یا پیکج تبدیل کریں۔",
+        )
+
+    return (
+        False,
+        f"رسید میں منتخب پیکج کی رقم (PKR {required_amount}) واضح نہیں پڑھی جا سکی۔ براہِ کرم واضح رسید اپ لوڈ کریں۔",
+    )
 
 
 @st.cache_data(ttl=60)
@@ -541,6 +573,7 @@ if st.session_state.step == "form":
                 "package_label": selected_pkg,
                 "max_cards": pkg_info["cards"],
                 "fee_text": pkg_info["fee"],
+                "required_amount": pkg_info["amount"],
             }
 
             st.session_state.step = "payment"
@@ -568,7 +601,7 @@ elif st.session_state.step == "payment":
             <p>• <strong>منتخب پیکج:</strong> {crit['package_label']} ({crit['max_cards']} کارڈ)</p>
             <p>• <strong>قابلِ ادائیگی فیس:</strong> <strong>{crit['fee_text']}</strong></p>
             <p>• <strong>ادائیگی کا اکاؤنٹ:</strong> JazzCash — <strong>{_EXPECTED_ACCT}</strong></p>
-            <p>• <strong>طریقہ کار:</strong> فیس ادا کر کے ادائیگی کا اسکرین شاٹ نیچے اپ لوڈ کریں۔ تصدیق ہوتے ہی نیچے والا بٹن <strong>نیلا (Blue)</strong> ہو جائے گا۔</p>
+            <p>• <strong>طریقہ کار:</strong> منتخب پیکج کے مطابق فیس ادا کر کے رسید نیچے اپ لوڈ کریں۔ درست رقم اور تصدیق کے بعد نیچے والا بٹن فعال ہو جائے گا۔</p>
         </div>
         """,
         unsafe_allow_html=True,
@@ -598,7 +631,10 @@ elif st.session_state.step == "payment":
             width=340,
         )
 
-        is_valid, reason_msg = verify_payment_screenshot(uploaded_screenshot)
+        is_valid, reason_msg = verify_payment_screenshot(
+            uploaded_screenshot,
+            crit["required_amount"],
+        )
 
         if is_valid:
             st.session_state.screenshot_name = uploaded_screenshot.name
@@ -614,7 +650,7 @@ elif st.session_state.step == "payment":
         else:
             st.error(reason_msg)
             st.button(
-                "🔒 درست پیمنٹ اسکرین شاٹ درکار ہے",
+                "🔒 درست پیکج اور رقم والی رسید درکار ہے",
                 disabled=True,
                 use_container_width=True,
             )
