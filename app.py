@@ -1,4 +1,5 @@
 import base64
+import hashlib
 import os
 import re
 import urllib.parse
@@ -56,6 +57,15 @@ EDU_COL = "تعلیم اور پیشہ / کاروبار"
 AGE_CITY_COL = "عمر اور موجودہ شہر"
 CASTE_COL = "ذات / برادری اور مسلک"
 REQ_COL = "مطلوبہ رشتے کی شرائط"
+
+
+@st.cache_resource
+def get_used_receipts_store() -> dict:
+    """اس سرور رن کے دوران استعمال شدہ رسیدوں کے ہیش اور ریفرنس نمبرز محفوظ رکھتا ہے۔"""
+    return {
+        "hashes": set(),
+        "refs": set(),
+    }
 
 
 # =========================================================
@@ -313,8 +323,28 @@ st.markdown(
 
 
 # =========================================================
-#  مددگار فنکشنز — بہتر OCR، اکاؤنٹ اور پیکج کی رقم کی جانچ
+#  مددگار فنکشنز — OCR، رقم، ریفرنس اور دوبارہ استعمال کی روک تھام
 # =========================================================
+
+def _compute_image_hash(img: Image.Image) -> str:
+    """تصویر کے پکسلز سے یکساں SHA-256 ہیش بناتا ہے۔"""
+    normalized_img = ImageOps.exif_transpose(img).convert("RGB").resize((256, 256), Image.Resampling.BILINEAR)
+    return hashlib.sha256(normalized_img.tobytes()).hexdigest()
+
+
+def _extract_receipt_references(raw_text: str) -> set[str]:
+    """رسید کے متن سے ریفرنس / STAN / ٹرانزیکشن نمبرز نکالتا ہے۔"""
+    refs = set()
+    text = (raw_text or "").lower()
+    for m in re.finditer(
+        r"(?:reference(?:\s*number)?|stan|rrn|tid|trx(?:\s*id)?|transaction\s*id)\s*[:\-–#]?\s*([a-z0-9]{5,20})",
+        text,
+    ):
+        token = m.group(1).strip()
+        if token and not token.isdigit() or len(token) >= 5:
+            refs.add(token)
+    return refs
+
 
 def _prepare_ocr_variants(img: Image.Image) -> list[Image.Image]:
     """تصویر کو سیدھا اور صاف کر کے OCR کے لیے مختلف زاویے/کنٹراسٹ تیار کرتا ہے۔"""
@@ -358,14 +388,12 @@ def _has_expected_amount(raw_text: str, required_amount: int) -> tuple[bool, boo
     واپس کرتا ہے: (مطلوبہ_رقم_ملی_یا_نہیں، کوئی_اور_رقم_واضح_ملی_یا_نہیں)
     """
     text = (raw_text or "").lower()
-    # اکاؤنٹ نمبر کے حصے ہٹا کر ممکنہ رقوم تلاش کریں
     cleaned_for_amt = re.sub(r"0300\w*\d{4}", " ", text)
     cleaned_for_amt = re.sub(r"\b\d{10,}\b", " ", cleaned_for_amt)
 
     candidates = []
     for m in re.finditer(r"(?:pkr|rs\.?|amount|paid|total)?\s*[:\-]?\s*(\d{2,5})(?:\.\d{1,2})?", cleaned_for_amt):
         val = int(m.group(1))
-        # سال (2026 وغیرہ) یا وقت کے عام ہندسوں کو الگ رکھیں
         if 50 <= val <= 50000 and val not in (2024, 2025, 2026, 2027):
             candidates.append(val)
 
@@ -374,17 +402,32 @@ def _has_expected_amount(raw_text: str, required_amount: int) -> tuple[bool, boo
     return has_req, has_other
 
 
-def verify_payment_screenshot(uploaded_file, required_amount: int) -> tuple[bool, str]:
-    """اپ لوڈ شدہ اسکرین شاٹ سے متن نکال کر اکاؤنٹ اور منتخب پیکج کی رقم کی تصدیق کرتا ہے۔"""
+def verify_payment_screenshot(uploaded_file, required_amount: int) -> tuple[bool, str, dict]:
+    """
+    اسکرین شاٹ کی تصدیق کرتا ہے اور پہلے سے استعمال شدہ رسید/ریفرنس کو دوبارہ چلنے سے روکتا ہے۔
+    واپس کرتا ہے: (درست_ہے_یا_نہیں، پیغام، رسید_کی_تفصیل)
+    """
+    empty_meta = {"img_hash": "", "refs": set()}
+
     try:
         uploaded_file.seek(0)
         img = Image.open(uploaded_file)
         img.load()
     except Exception:
-        return False, "تصویر کھولی نہیں جا سکی۔ براہِ کرم واضح پیمنٹ اسکرین شاٹ اپ لوڈ کریں۔"
+        return False, "تصویر کھولی نہیں جا سکی۔ براہِ کرم واضح پیمنٹ اسکرین شاٹ اپ لوڈ کریں۔", empty_meta
+
+    img_hash = _compute_image_hash(img)
+    store = get_used_receipts_store()
+
+    if img_hash in store["hashes"]:
+        return (
+            False,
+            "یہ پیمنٹ اسکرین شاٹ پہلے ہی استعمال ہو چکا ہے۔ نئے کارڈز دیکھنے کے لیے نئی ادائیگی کی رسید اپ لوڈ کریں۔",
+            {"img_hash": img_hash, "refs": set()},
+        )
 
     if not HAS_TESSERACT:
-        return False, "اسکرین شاٹ کی تصدیق کا نظام دستیاب نہیں ہے۔ براہِ کرم واٹس ایپ پر اسکرین شاٹ بھیجیں۔"
+        return False, "اسکرین شاٹ کی تصدیق کا نظام دستیاب نہیں ہے۔ براہِ کرم واٹس ایپ پر اسکرین شاٹ بھیجیں۔", empty_meta
 
     collected_texts = []
     ocr_succeeded = False
@@ -400,31 +443,45 @@ def verify_payment_screenshot(uploaded_file, required_amount: int) -> tuple[bool
                 except Exception:
                     continue
     except Exception:
-        return False, "اسکرین شاٹ کا متن نہیں پڑھا جا سکا۔ براہِ کرم واضح پیمنٹ اسکرین شاٹ اپ لوڈ کریں۔"
+        return False, "اسکرین شاٹ کا متن نہیں پڑھا جا سکا۔ براہِ کرم واضح پیمنٹ اسکرین شاٹ اپ لوڈ کریں۔", empty_meta
 
     combined_text = "\n".join(collected_texts).strip()
     if not combined_text and not ocr_succeeded:
-        return False, "اسکرین شاٹ کا متن نہیں پڑھا جا سکا۔ براہِ کرم واضح پیمنٹ اسکرین شاٹ اپ لوڈ کریں۔"
+        return False, "اسکرین شاٹ کا متن نہیں پڑھا جا سکا۔ براہِ کرم واضح پیمنٹ اسکرین شاٹ اپ لوڈ کریں۔", empty_meta
 
     if not combined_text:
-        return False, "یہ درست پیمنٹ اسکرین شاٹ نہیں لگ رہا۔ براہِ کرم ادائیگی کی واضح رسید اپ لوڈ کریں۔"
+        return False, "یہ درست پیمنٹ اسکرین شاٹ نہیں لگ رہا۔ براہِ کرم ادائیگی کی واضح رسید اپ لوڈ کریں۔", empty_meta
+
+    extracted_refs = _extract_receipt_references(combined_text)
+    if extracted_refs & store["refs"]:
+        return (
+            False,
+            "اس ٹرانزیکشن / ریفرنس نمبر کی رسید پہلے استعمال ہو چکی ہے۔ دوبارہ اسی رسید سے کارڈز نہیں کھلیں گے۔",
+            {"img_hash": img_hash, "refs": extracted_refs},
+        )
 
     if not _has_recipient_match(combined_text):
-        return False, "یہ پیمنٹ اسکرین شاٹ درست نہیں لگ رہا۔ براہِ کرم متعلقہ ادائیگی کی رسید اپ لوڈ کریں۔"
+        return False, "یہ پیمنٹ اسکرین شاٹ درست نہیں لگ رہا۔ براہِ کرم متعلقہ ادائیگی کی رسید اپ لوڈ کریں۔", empty_meta
 
     has_req, has_other = _has_expected_amount(combined_text, required_amount)
     if has_req:
-        return True, "پیمنٹ اسکرین شاٹ اور منتخب پیکج کی رقم کی تصدیق ہو گئی ہے۔ اب نیچے بٹن سے ایپ میں داخل ہوں۔"
+        return (
+            True,
+            "پیمنٹ اسکرین شاٹ اور منتخب پیکج کی رقم کی تصدیق ہو گئی ہے۔ اب نیچے بٹن سے ایپ میں داخل ہوں۔",
+            {"img_hash": img_hash, "refs": extracted_refs},
+        )
 
     if has_other:
         return (
             False,
             f"اس رسید کی رقم منتخب پیکج (PKR {required_amount}) کے مطابق نہیں ہے۔ براہِ کرم PKR {required_amount} کی درست رسید اپ لوڈ کریں یا پیکج تبدیل کریں۔",
+            empty_meta,
         )
 
     return (
         False,
         f"رسید میں منتخب پیکج کی رقم (PKR {required_amount}) واضح نہیں پڑھی جا سکی۔ براہِ کرم واضح رسید اپ لوڈ کریں۔",
+        empty_meta,
     )
 
 
@@ -601,7 +658,7 @@ elif st.session_state.step == "payment":
             <p>• <strong>منتخب پیکج:</strong> {crit['package_label']} ({crit['max_cards']} کارڈ)</p>
             <p>• <strong>قابلِ ادائیگی فیس:</strong> <strong>{crit['fee_text']}</strong></p>
             <p>• <strong>ادائیگی کا اکاؤنٹ:</strong> JazzCash — <strong>{_EXPECTED_ACCT}</strong></p>
-            <p>• <strong>طریقہ کار:</strong> منتخب پیکج کے مطابق فیس ادا کر کے رسید نیچے اپ لوڈ کریں۔ درست رقم اور تصدیق کے بعد نیچے والا بٹن فعال ہو جائے گا۔</p>
+            <p>• <strong>طریقہ کار:</strong> ہر نئی تلاش کے لیے نئی ادائیگی کی رسید اپ لوڈ کریں۔ ایک رسید صرف ایک بار استعمال ہو سکتی ہے۔</p>
         </div>
         """,
         unsafe_allow_html=True,
@@ -631,13 +688,12 @@ elif st.session_state.step == "payment":
             width=340,
         )
 
-        is_valid, reason_msg = verify_payment_screenshot(
+        is_valid, reason_msg, receipt_meta = verify_payment_screenshot(
             uploaded_screenshot,
             crit["required_amount"],
         )
 
         if is_valid:
-            st.session_state.screenshot_name = uploaded_screenshot.name
             st.success(reason_msg)
 
             if st.button(
@@ -645,12 +701,19 @@ elif st.session_state.step == "payment":
                 type="primary",
                 use_container_width=True,
             ):
+                store = get_used_receipts_store()
+                if receipt_meta.get("img_hash"):
+                    store["hashes"].add(receipt_meta["img_hash"])
+                for ref_code in receipt_meta.get("refs") or set():
+                    store["refs"].add(ref_code)
+
+                st.session_state.screenshot_name = uploaded_screenshot.name
                 st.session_state.step = "inside"
                 st.rerun()
         else:
             st.error(reason_msg)
             st.button(
-                "🔒 درست پیکج اور رقم والی رسید درکار ہے",
+                "🔒 نئی اور درست پیمنٹ رسید درکار ہے",
                 disabled=True,
                 use_container_width=True,
             )
